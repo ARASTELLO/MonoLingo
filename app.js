@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s), app=$("#app");
 const KEY="patagonia-v1";
-let S={done:{},missed:{},interest:{hike:1,bike:1,town:1},last:null,step:{},rate:0.95};
+let S={done:{},missed:{},interest:{hike:1,bike:1,town:1},last:null,step:{},rate:0.85};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const el=(tag,attrs={},...kids)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k.startsWith("on"))n[k]=v;else if(v!=null&&v!==false)n.setAttribute(k,v)}n.append(...kids.flat(Infinity).filter(x=>x!=null&&x!==false));return n};
@@ -41,6 +41,7 @@ function mic(onHeard){
 }
 
 /* ---- screens ---- */
+document.head.append(el("style",{},".w{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline dotted;text-underline-offset:4px}.tip{text-align:center;color:var(--mut);min-height:1.4em;margin:2px 0}"));
 const go=h=>{if(location.hash==="#"+h)route();else location.hash=h};
 function screen(title,...kids){stopMic();window.speechSynthesis&&speechSynthesis.cancel();app.replaceChildren(el("header",{},location.hash&&location.hash!=="#home"?el("button",{class:"back","aria-label":"Home",onclick:()=>go("home")},"‹"):null,el("h1",{},title)),...kids.flat(Infinity).filter(Boolean));window.scrollTo(0,0)}
 const card=(title,sub,fn)=>el("button",{class:"card tap",onclick:fn},el("strong",{},title),el("span",{},sub));
@@ -48,10 +49,10 @@ const topCats=()=>Object.keys(CATS).sort((a,b)=>S.interest[b]-S.interest[a]);
 const sceneOrder=()=>Object.keys(SCENES).sort((a,b)=>(S.interest[SCENES[b].cats[0]]-(S.done["s:"+b]?3:0))-(S.interest[SCENES[a].cats[0]]-(S.done["s:"+a]?3:0)));
 
 function home(){
-  const next=TOPICS.find(t=>!S.done[t.id])||TOPICS[0];
-  screen("Patagonia Spanish",
-    el("button",{class:"card hero",onclick:()=>go("lesson/"+next.id)},el("small",{},S.step[next.id]?"Continue":"Suggested next"),el("strong",{},next.emoji+" "+next.title),el("span",{},"About 20–30 minutes")),
-    el("h2",{},"Lessons"),TOPICS.map(t=>card(t.emoji+" "+t.title,S.done[t.id]?"Done ✓ · tap to repeat":S.step[t.id]?"In progress":"Not started",()=>go("lesson/"+t.id))),
+  const next=ALL.find(x=>!S.done[x.id])||ALL[0];
+  screen("MonoLingo",
+    el("button",{class:"card hero",onclick:()=>go("lesson/"+next.id)},el("small",{},S.step[next.id]?"Continue":"Suggested next"),el("strong",{},next.t.emoji+" "+next.part.title),el("span",{},"One short lesson. Do as many as you like.")),
+    TOPICS.map(t=>[el("h2",{},t.emoji+" "+t.title),ALL.filter(x=>x.t===t).map(x=>card(x.part.title,S.done[x.id]?"Done ✓ · tap to repeat":S.step[x.id]?"In progress":x.part.p.length+" new phrases",()=>go("lesson/"+x.id)))]),
     el("h2",{},"More"),
     card("🏔️ Explore Patagonia","Hikes, bike rides, towns and food",()=>go("explore")),
     card("💬 Role-play","Conversations that follow your interests",()=>go("roles")),
@@ -66,24 +67,41 @@ function setup(){
     el("h2",{},"Progress"),el("button",{class:"btn soft",onclick:()=>{if(confirm("Erase all progress?")){try{localStorage.removeItem(KEY)}catch(e){}location.hash="home";location.reload()}}},"Reset progress"));
 }
 
+/* ---- words ---- */
+const tokens=s=>s.toLowerCase().match(/[a-záéíóúñü]+/g)||[];
+function newWords(text,known){return[...new Set(tokens(text))].filter(w=>!known.has(w)&&GLOSS[w])}
+/* a Spanish line where any word can be tapped for its meaning */
+function tappable(text,cls){
+  const tip=el("p",{class:"tip","aria-live":"polite"},"");
+  const line=el("p",{class:cls,lang:"es"},text.split(/([A-Za-zÁÉÍÓÚÑÜáéíóúñü]+)/).map(part=>{const g=GLOSS[part.toLowerCase()];return g?el("button",{class:"w",onclick:()=>{tip.textContent=part+" = "+g;say(part)}},part):part}));
+  return el("div",{},line,tip);
+}
+
 /* ---- lessons ---- */
-function buildSteps(t){
-  const review=shuffle(Object.entries(S.missed).filter(([es])=>!t.phrases.some(p=>p[0]===es))).slice(0,4);
-  return [...review.map(p=>({k:"learn",p,review:true})),
-    ...t.phrases.map(p=>({k:"learn",p})),
-    ...shuffle(t.phrases).slice(0,10).map(p=>({k:"listen",p})),
-    ...t.read.map(r=>({k:"read",r})),
-    ...t.speak.map(q=>({k:"speak",q})),
-    {k:"role"}];
+const partId=(t,n)=>t.id+"-"+(n+1);
+const ALL=TOPICS.flatMap(t=>PARTS[t.id].map((part,n)=>({t,part,n,id:partId(t,n)})));
+function buildSteps({t,part,n}){
+  const phrases=part.p.map(i=>t.phrases[i]);
+  const known=new Set();
+  ALL.filter(x=>S.done[x.id]||(x.t===t&&x.n<=n)).forEach(x=>x.part.p.forEach(i=>tokens(x.t.phrases[i][0]).forEach(w=>known.add(w))));
+  const steps=shuffle(Object.entries(S.missed).filter(([es])=>!phrases.some(p=>p[0]===es))).slice(0,3).map(p=>({k:"learn",p,review:true}));
+  /* learn two, then practise those two straight away */
+  for(let i=0;i<phrases.length;i+=2){const pair=phrases.slice(i,i+2);pair.forEach(p=>steps.push({k:"learn",p}));shuffle(pair).forEach(p=>steps.push({k:"listen",p}))}
+  shuffle(phrases).forEach(p=>steps.push({k:"recall",p}));
+  const teach=text=>{const w=newWords(text,known);if(w.length){steps.push({k:"words",w});w.forEach(x=>known.add(x))}};
+  part.r.forEach(i=>{teach(t.read[i][0]);steps.push({k:"read",r:t.read[i]})});
+  part.s.forEach(i=>{const q=t.speak[i];teach(q[0]+" "+q[3]);steps.push({k:"speak",q})});
+  if(n===PARTS[t.id].length-1)steps.push({k:"role"});
+  return steps;
 }
 let lesson=null;
 function startLesson(id){
-  const t=TOPICS.find(x=>x.id===id);if(!t)return home();
-  if(!lesson||lesson.t!==t){const steps=buildSteps(t);lesson={t,steps,i:Math.min(S.step[id]||0,steps.length-1)}}
+  const x=ALL.find(l=>l.id===id);if(!x)return home();
+  if(!lesson||lesson.id!==id){const steps=buildSteps(x);lesson={...x,steps,i:Math.min(S.step[id]||0,steps.length-1)}}
   renderStep();
 }
-function advance(){lesson.i++;const t=lesson.t;if(lesson.i>=lesson.steps.length){S.done[t.id]=true;delete S.step[t.id];save();lesson=null;return finished()}S.step[t.id]=lesson.i;save();renderStep()}
-function finished(){screen("Lesson done",el("p",{class:"big"},"¡Muy bien!"),el("button",{class:"btn",onclick:()=>go("roles")},"Try a role-play"),el("button",{class:"btn soft",onclick:()=>go("home")},"Home"))}
+function advance(){lesson.i++;const id=lesson.id;if(lesson.i>=lesson.steps.length){S.done[id]=true;delete S.step[id];save();lesson=null;return finished()}S.step[id]=lesson.i;save();renderStep()}
+function finished(){const next=ALL.find(x=>!S.done[x.id]);screen("Lesson done",el("p",{class:"big"},"¡Muy bien!"),next?el("button",{class:"btn",onclick:()=>go("lesson/"+next.id)},"Next: "+next.part.title):null,el("button",{class:"btn soft",onclick:()=>go("home")},"Home"))}
 function miss(p){S.missed[p[0]]=p[1];save()}
 function hit(p){delete S.missed[p[0]];save()}
 function options(correct,wrong,onPick){
@@ -91,34 +109,43 @@ function options(correct,wrong,onPick){
   return el("div",{},shuffle([correct,...wrong]).map(o=>el("button",{class:"btn opt",onclick:e=>{if(answered)return;const ok=o===correct;e.currentTarget.classList.add(ok?"good":"bad");if(ok){answered=true}onPick(ok)}},o)));
 }
 function renderStep(){
-  const {t,steps,i}=lesson,s=steps[i];
+  const {t,part,n,steps,i}=lesson,s=steps[i],title=part.title;
   const bar=el("progress",{max:steps.length,value:i});
   const next=el("button",{class:"btn",onclick:advance},"Next");
   const skip=el("button",{class:"link",onclick:advance},"Skip");
   if(s.k==="learn"){
     const [es,en]=s.p;
-    screen(t.title,bar,el("p",{class:"tag"},s.review?"Review":"New phrase"),!s.review&&s.p===t.phrases[0]?el("p",{class:"note"},t.note):null,
-      el("p",{class:"big",lang:"es"},es),el("p",{class:"en"},en),audioButtons(es),el("p",{class:"muted"},"Listen, then say it."),
+    screen(title,bar,el("p",{class:"tag"},s.review?"Review":"New phrase"),i===0&&n===0?el("p",{class:"note"},t.note):null,
+      tappable(es,"big"),el("p",{class:"en"},en),audioButtons(es),el("p",{class:"muted"},"Listen, then say it. Tap a word to see its meaning."),
       mic((alts,st)=>{if(alts.some(a=>score(a,es)>=0.6)){st.textContent+=" ✓ Understood!";hit(s.p)}else{st.textContent+=" — try once more, or tap Next.";miss(s.p)}}),next);
     say(es);
   }else if(s.k==="listen"){
     const [es,en]=s.p;const reveal=el("p",{class:"en",lang:"es"});next.hidden=true;
-    const wrong=shuffle(t.phrases.map(p=>p[1]).filter(x=>x!==en)).slice(0,2);
-    screen(t.title,bar,el("p",{class:"tag"},"Listening: what does it mean?"),audioButtons(es),options(en,wrong,ok=>{if(ok){reveal.textContent=es;next.hidden=false}else miss(s.p)}),reveal,next);
+    const pool=part.p.map(j=>t.phrases[j][1]).filter(x=>x!==en);
+    screen(title,bar,el("p",{class:"tag"},"Listening: what does it mean?"),audioButtons(es),options(en,shuffle(pool).slice(0,2),ok=>{if(ok){reveal.textContent=es;next.hidden=false}else miss(s.p)}),reveal,next);
     say(es);
+  }else if(s.k==="recall"){
+    const [es,en]=s.p;const answer=el("div");next.hidden=true;
+    const show=()=>{if(answer.childNodes.length)return;answer.replaceChildren(el("p",{class:"big",lang:"es"},es),audioButtons(es));next.hidden=false};
+    screen(title,bar,el("p",{class:"tag"},"Your turn: say it in Spanish"),el("p",{class:"big"},en),
+      mic((alts,st)=>{if(alts.some(a=>score(a,es)>=0.6)){st.textContent+=" ✓ Yes!";hit(s.p);show()}else{st.textContent+=" — try again, or show the answer.";miss(s.p)}}),
+      el("button",{class:"link",onclick:()=>{miss(s.p);show()}},"Show me"),answer,next);
+  }else if(s.k==="words"){
+    screen(title,bar,el("p",{class:"tag"},"New words first"),el("p",{class:"muted"},"Tap each one to hear it."),
+      s.w.map(w=>el("button",{class:"word",onclick:()=>say(w)},el("strong",{lang:"es"},"🔊 "+w),el("span",{},GLOSS[w]))),next);
   }else if(s.k==="read"){
     const [es,en,wrong]=s.r;next.hidden=true;const after=el("div");
-    screen(t.title,bar,el("p",{class:"tag"},"Reading: what does it say?"),el("p",{class:"sign",lang:"es"},es),options(en,wrong,ok=>{if(ok){next.hidden=false;after.replaceChildren(audioButtons(es))}}),after,next);
+    screen(title,bar,el("p",{class:"tag"},"Reading: what does it say?"),el("p",{class:"sign",lang:"es"},es),options(en,wrong,ok=>{if(ok){next.hidden=false;after.replaceChildren(audioButtons(es))}}),after,next);
   }else if(s.k==="speak"){
-    const [q,en,keys,sample]=s.q;const hint=el("div");const tr=el("p",{class:"en"});
-    screen(t.title,bar,el("p",{class:"tag"},"Speaking: answer aloud"),audioButtons(q),
-      el("button",{class:"link",onclick:()=>{tr.textContent=q+" — "+en}},"Show the question"),tr,
-      el("button",{class:"link",onclick:()=>hint.replaceChildren(el("p",{class:"note"},"You could say: "+sample),audioButtons(sample))},"Give me an idea"),hint,
-      mic((alts,st)=>{st.textContent+=alts.some(a=>hasKey(a,keys))?" ✓ Good answer!":" — I'm not sure that answers it. Try again or look at the idea."}),next,skip);
+    const [q,en,keys,sample]=s.q;
+    screen(title,bar,el("p",{class:"tag"},"Speaking: answer aloud"),tappable(q,"big"),el("p",{class:"en"},en),audioButtons(q),
+      el("p",{class:"note"},"You could say: "+sample),audioButtons(sample),
+      mic((alts,st)=>{st.textContent+=alts.some(a=>hasKey(a,keys))?" ✓ Good answer!":" — I'm not sure that answers it. Try again."}),next,skip);
     say(q);
   }else{
-    screen(t.title,bar,el("p",{class:"tag"},"Last step: role-play"),el("p",{class:"big"},SCENES[t.scene].title),
-      el("button",{class:"btn",onclick:()=>role(t.scene,"a",[],advance)},"Start"),skip);
+    screen(title,bar,el("p",{class:"tag"},"Optional: role-play"),el("p",{class:"big"},SCENES[t.scene].title),
+      el("p",{class:"muted"},"This has new words. English is shown, and you can tap any word."),
+      el("button",{class:"btn",onclick:()=>role(t.scene,"a",[],advance)},"Start"),el("button",{class:"btn soft",onclick:advance},"Finish without it"));
   }
 }
 
@@ -150,7 +177,7 @@ function roles(){
 }
 function prompt(){
   const p=PLACES.find(x=>x.id===S.last)||PLACES.find(x=>x.cat===topCats()[0]);
-  const known=TOPICS.filter(t=>S.done[t.id]).map(t=>t.title).join(", ")||"a few basic phrases";
+  const known=ALL.filter(x=>S.done[x.id]).map(x=>x.part.title).join(", ")||"a few basic phrases";
   return `Let's role-play in Spanish. I'm a beginner; I know: ${known}. My aim is speaking and understanding, for a trip to Patagonia.
 Play a friendly local in ${p.where}. Base it on ${p.name}: ${p.text} ${p.deep.map(d=>d[1]).join(" ")}
 My strongest interest is ${CATS[topCats()[0]].toLowerCase()}. Speak simple South American Spanish, one or two short sentences per turn, and ask me one question at a time. Add something intriguing about the place to make me curious. If I get stuck, help briefly in English. Don't invent facts about real places; say if you're unsure.`;
@@ -161,12 +188,11 @@ function copyButton(){
 }
 function role(id,node,log,onDone){
   const sc=SCENES[id],[line,en,choices]=sc.nodes[node];
-  const tr=el("p",{class:"en"});
   const pick=c=>{if(c[0].startsWith("Me gusta caminar"))bump("hike",1);if(c[0].startsWith("Me gusta la bici"))bump("bike",1);if(c[0].startsWith("Me gusta la comida"))bump("town",1);role(id,c[2],[...log,["them",line],["me",c[0]]],onDone)};
   if(!choices.length){S.done["s:"+id]=true;save()}
   screen(sc.title,
-    el("div",{class:"chat"},log.map(([who,t])=>el("p",{class:who,lang:"es"},t)),el("p",{class:"them",lang:"es"},line)),
-    audioButtons(line),el("button",{class:"link",onclick:()=>{tr.textContent=en}},"Show English"),tr,
+    el("div",{class:"chat"},log.map(([who,t])=>el("p",{class:who,lang:"es"},t)),tappable(line,"them"),el("p",{class:"muted"},en)),
+    audioButtons(line),el("p",{class:"muted"},"Tap any word to see its meaning."),
     choices.length?[el("p",{class:"muted"},choices.length>1?"Say one of these:":"Say this:"),
       choices.map(c=>el("div",{class:"choice"},el("button",{class:"btn opt",onclick:()=>pick(c)},el("strong",{lang:"es"},c[0]),el("span",{},c[1])),el("button",{class:"btn soft mini","aria-label":"Hear "+c[0],onclick:()=>say(c[0])},"🔊"))),
       mic((alts,st)=>{let best=null,bs=0;for(const c of choices)for(const a of alts){const s=score(a,c[0]);if(s>bs){bs=s;best=c}}if(bs>=0.5){st.textContent+=" ✓";active=null;setTimeout(()=>{if(st.isConnected)pick(best)},900)}else st.textContent+=" — try again, or tap a reply."})]
