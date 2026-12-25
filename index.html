@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Patagonia Spanish</title>
+<meta name="theme-color" content="#14505c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1d2a2e;--mut:#5d6b70;--acc:#14505c;--soft:#dcebe8;--good:#cdebc8;--bad:#f5cfc6}
+@media(prefers-color-scheme:dark){:root{--bg:#10191c;--card:#1a272b;--ink:#eef2f0;--mut:#9fb0b4;--acc:#3f9aa8;--soft:#22393d;--good:#2c5230;--bad:#653129}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif}
+#app{max-width:34rem;margin:0 auto;padding:12px 16px 48px}
+header{display:flex;align-items:center;gap:8px}h1{font-size:1.35rem;margin:10px 0}h2{font-size:1rem;margin:22px 0 8px;color:var(--mut)}
+button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.5}[hidden]{display:none!important}
+.back{border:0;background:none;font-size:2rem;padding:0 10px 4px 0}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:0;border-radius:16px;padding:14px 16px;margin:8px 0}
+.card span,.card small{display:block;color:var(--mut);font-size:.9rem}
+.hero{background:var(--acc);color:#fff;font-size:1.2rem;padding:20px}.hero span,.hero small{color:#e3f1f1}
+.btn{display:block;width:100%;background:var(--acc);color:#fff;border:0;border-radius:14px;padding:14px;margin:10px 0;min-height:50px}
+.soft,.opt{background:var(--soft);color:var(--ink)}.opt{text-align:left}.opt span{display:block;font-size:.85rem;color:var(--mut)}
+.mic{background:#b4532a}.good{background:var(--good)}.bad{background:var(--bad)}
+.row,.choice{display:flex;gap:8px;align-items:stretch}.row .btn{flex:1}.choice .opt{flex:1}.mini{width:58px}
+.link{background:none;border:0;text-decoration:underline;color:var(--mut);padding:8px 14px 8px 0}
+.big{font-size:1.9rem;text-align:center;margin:26px 0 4px;font-weight:650}
+.sign{font-size:1.5rem;text-align:center;border:3px solid var(--acc);background:var(--card);border-radius:12px;padding:22px 12px;font-weight:700}
+.en{text-align:center;color:var(--mut);min-height:1.4em}.muted{color:var(--mut);font-size:.9rem}.status{text-align:center;min-height:1.4em}
+.tag{color:var(--mut);font-size:.85rem;text-transform:uppercase;letter-spacing:.05em}
+.note{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:.95rem}
+progress{width:100%;height:8px;accent-color:var(--acc)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;background:var(--card);border-radius:14px;padding:12px 16px}dt{color:var(--mut)}dd{margin:0;font-weight:600}
+details{background:var(--card);border-radius:12px;padding:12px 14px;margin:8px 0}summary{font-weight:600}
+.word{display:flex;justify-content:space-between;width:100%;border:0;background:var(--card);border-radius:12px;padding:12px 14px;margin:6px 0}
+.chat p{max-width:85%;padding:10px 14px;border-radius:16px;margin:6px 0;width:fit-content}
+.chat .them{background:var(--card)}.chat .me{background:var(--soft);margin-left:auto}
+a{color:inherit}textarea{width:100%}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
